@@ -189,17 +189,23 @@ def carregar_clientes(caminho: Path | str = CAMINHO_PADRAO,
     return clientes
 
 
+EMAIL_VAZIO = "email_vazio"
+EMAIL_INVALIDO = "email_invalido"
+EMAIL_DUPLICADO = "email_duplicado"
+PROBLEMAS_EMAIL = {EMAIL_VAZIO, EMAIL_INVALIDO, EMAIL_DUPLICADO}
+
+
 def _marcar_problemas(clientes: list[Cliente]) -> None:
     repetidos = {e for e, n in Counter(c.email for c in clientes if c.email).items() if n > 1}
     for c in clientes:
         if not c.nome:
             c.problemas.append("nome_vazio")
         if not c.email:
-            c.problemas.append("email_vazio")
+            c.problemas.append(EMAIL_VAZIO)
         elif not REGEX_EMAIL.match(c.email):
-            c.problemas.append("email_invalido")
+            c.problemas.append(EMAIL_INVALIDO)
         if c.email and c.email in repetidos:
-            c.problemas.append("email_duplicado")
+            c.problemas.append(EMAIL_DUPLICADO)
         if c.status_pagamento not in STATUS_PAGAMENTO_VALIDOS:
             c.problemas.append("status_pagamento_invalido")
         if c.status_contrato not in STATUS_CONTRATO_VALIDOS:
@@ -214,3 +220,4 @@ if __name__ == "__main__":
     for c in todos:
         if c.problemas:
             print(f"  {c.id_cliente} | {c.nome} | {c.email or '(vazio)'} | {c.problemas}")
+

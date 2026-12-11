@@ -1,18 +1,15 @@
 """Regras de elegibilidade: quem pode receber cada tipo de e-mail."""
-from clientes import Cliente, carregar_clientes
+from clientes import PROBLEMAS_EMAIL, Cliente, carregar_clientes
 
 
 # ---------- Regras gerais ----------
 
-PROBLEMAS_EMAIL = {"email_vazio", "email_invalido", "email_duplicado"}
-
-
 def _validar_dias(dias: int, nome: str = "dias") -> int:
-    """Garante que `dias` seja um inteiro >= 0."""
+    """Garante que `dias` seja um inteiro >= 1."""
     if isinstance(dias, bool) or not isinstance(dias, int):
         raise TypeError(f"{nome} deve ser um inteiro, recebido {type(dias).__name__}")
-    if dias < 0:
-        raise ValueError(f"{nome} deve ser >= 0, recebido {dias}")
+    if dias < 1:
+        raise ValueError(f"{nome} deve ser >= 1, recebido {dias}")
     return dias
 
 
@@ -63,7 +60,6 @@ def atraso(clientes: list[Cliente], dias: int) -> list[Cliente]:
         c for c in clientes
         if pode_receber_transacional(c)
         and c.situacao_fatura == "atrasada"
-        and c.dias_para_vencer is not None
         and -c.dias_para_vencer == dias
     ]
 
@@ -76,8 +72,67 @@ def marketing(clientes: list[Cliente]) -> list[Cliente]:
     ]
 
 
-# TODO (robustez): tratar contrato suspenso em atrasos longos, evitar reenvio
-# (consultar log), registrar motivo de descarte de cada cliente, adicionar testes.
+# ---------- Explicação de descarte (modo --dry-run) ----------
+
+_TIPOS_EMAIL = {"lembrete", "vence_hoje", "atraso", "marketing"}
+
+
+def _motivo_email(c: Cliente) -> str | None:
+    for problema in c.problemas:
+        if problema in PROBLEMAS_EMAIL:
+            return problema
+    return None
+
+
+def _motivo_contrato(c: Cliente) -> str | None:
+    if contrato_ativo(c):
+        return None
+    if c.status_contrato == "suspenso":
+        return "contrato_suspenso"
+    if c.status_contrato == "cancelado":
+        return "contrato_cancelado"
+    return "contrato_inativo"
+
+
+def motivo_descarte(c: Cliente, tipo: str) -> str | None:
+    """Motivo pelo qual `c` não receberia o e-mail de `tipo`; None se elegível.
+
+    `tipo` deve ser "lembrete", "vence_hoje", "atraso" ou "marketing".
+    Para os tipos de cobrança, a janela exata de dias é decidida pelas funções
+    de filtro (ex.: ``atraso(clientes, dias)``); aqui verifica-se apenas a fase
+    da fatura (a_vencer, vence_hoje ou atrasada).
+    """
+    if tipo not in _TIPOS_EMAIL:
+        raise ValueError(f"tipo inválido: {tipo!r}; use um de {sorted(_TIPOS_EMAIL)}")
+
+    motivo = _motivo_email(c)
+    if motivo:
+        return motivo
+
+    motivo = _motivo_contrato(c)
+    if motivo:
+        return motivo
+
+    if tipo == "marketing":
+        if not aceita_marketing(c):
+            return "nao_aceita_comunicados"
+        return None
+
+    if c.situacao_fatura == "paga":
+        return "fatura_paga"
+
+    fase_esperada = {
+        "lembrete": "a_vencer",
+        "vence_hoje": "vence_hoje",
+        "atraso": "atrasada",
+    }[tipo]
+    if c.situacao_fatura != fase_esperada:
+        return "fora_da_janela"
+    return None
+
+
+# TODO (robustez): tratar contrato suspenso em atrasos longos e evitar reenvio
+# (consultar log).
 
 
 if __name__ == "__main__":
